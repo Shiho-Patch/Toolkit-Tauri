@@ -172,6 +172,7 @@ const getResourceMetricVars = (metric, index = 0) => ({
 }
 
 .summary-panel {
+  @include overview-soft-text-palette;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -249,7 +250,7 @@ const getResourceMetricVars = (metric, index = 0) => ({
 }
 
 .summary-kicker {
-  color: var(--color-text-secondary);
+  color: var(--overview-text-body);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.16em;
@@ -258,7 +259,7 @@ const getResourceMetricVars = (metric, index = 0) => ({
 
 .summary-title {
   margin: 0;
-  color: var(--color-text-primary);
+  color: var(--overview-text-strong);
   font-size: 17px;
   font-weight: 800;
   line-height: 1.2;
@@ -274,7 +275,7 @@ const getResourceMetricVars = (metric, index = 0) => ({
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--connection-color, var(--color-success)) 26%, transparent);
   background: color-mix(in srgb, var(--connection-color, var(--color-success)) 10%, transparent);
-  color: var(--connection-color, var(--color-success));
+  color: color-mix(in srgb, var(--connection-color, var(--color-success)) 84%, var(--overview-text-body) 16%);
   font-size: 12px;
   font-weight: 800;
 }
@@ -288,7 +289,7 @@ const getResourceMetricVars = (metric, index = 0) => ({
 }
 
 .connection-pill.is-offline {
-  --connection-color: var(--color-text-muted);
+  --connection-color: var(--overview-text-subtle);
 }
 
 .connection-pill.is-online {
@@ -322,7 +323,7 @@ const getResourceMetricVars = (metric, index = 0) => ({
   border: 1px solid rgba(var(--color-primary-rgb), 0.24);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--color-primary) 12%, var(--surface-elevated-strong)), var(--surface-elevated));
-  color: var(--color-primary);
+  color: var(--overview-primary-text);
 }
 
 .summary-action-button:hover:not(.is-disabled) {
@@ -356,7 +357,7 @@ const getResourceMetricVars = (metric, index = 0) => ({
 }
 
 .summary-dropdown-item small {
-  color: var(--color-text-muted);
+  color: var(--overview-text-subtle);
   font-size: 11px;
 }
 
@@ -365,7 +366,7 @@ const getResourceMetricVars = (metric, index = 0) => ({
   border: 1px solid rgba(var(--color-success-rgb), 0.24);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--color-success) 12%, var(--surface-elevated-strong)), var(--surface-elevated));
-  color: var(--color-success);
+  color: var(--overview-success-text);
 }
 
 .wireless-button:hover {
@@ -442,7 +443,7 @@ const getResourceMetricVars = (metric, index = 0) => ({
 .summary-resource-ring span {
   position: relative;
   z-index: 1;
-  color: var(--summary-resource-accent);
+  color: color-mix(in srgb, var(--summary-resource-accent) 82%, var(--overview-text-body) 18%);
   font-size: 15px;
   font-weight: 900;
   font-feature-settings: 'tnum' 1;
@@ -459,7 +460,7 @@ const getResourceMetricVars = (metric, index = 0) => ({
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--color-text-secondary);
+  color: var(--overview-text-body);
   font-size: 12px;
   font-weight: 800;
 }
@@ -472,7 +473,7 @@ const getResourceMetricVars = (metric, index = 0) => ({
   height: 24px;
   border-radius: 9px;
   background: color-mix(in srgb, var(--summary-resource-accent) 16%, transparent);
-  color: var(--summary-resource-accent);
+  color: color-mix(in srgb, var(--summary-resource-accent) 82%, var(--overview-text-body) 18%);
 }
 
 .summary-resource-label {
@@ -488,31 +489,32 @@ const getResourceMetricVars = (metric, index = 0) => ({
   align-items: baseline;
   gap: 2px;
   margin-top: 10px;
-  color: var(--color-text-primary);
+  color: var(--overview-text-strong);
   line-height: 1;
   font-feature-settings: 'tnum' 1;
 }
 
 .summary-resource-value strong {
-  font-size: 28px;
-  font-weight: 900;
-  letter-spacing: -0.04em;
+  font-size: 24px;
+  // font-weight: 900;
+  letter-spacing: -0.03em;
 }
 
 .summary-resource-unit {
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--color-text-secondary);
+  font-size: 12px;
+  // font-weight: 800;
+  color: var(--overview-text-body);
 }
 
 .summary-resource-meta {
   display: block;
   min-height: 16px;
   margin-top: 5px;
-  color: var(--color-text-muted);
+  color: var(--overview-text-subtle);
   font-size: 11px;
   font-weight: 700;
   line-height: 1.45;
+  letter-spacing: 0.01em;
   word-break: break-all;
 }
 
@@ -600,7 +602,7 @@ const getResourceMetricVars = (metric, index = 0) => ({
 }
 
 .base-info-label {
-  color: var(--color-text-secondary);
+  color: var(--overview-text-body);
   font-size: 12px;
   font-weight: 700;
 }
@@ -608,7 +610,7 @@ const getResourceMetricVars = (metric, index = 0) => ({
 .base-info-value {
   min-width: 0;
   overflow: hidden;
-  color: var(--color-text-primary);
+  color: var(--overview-text-strong);
   font-size: 13px;
   font-weight: 800;
   text-overflow: ellipsis;

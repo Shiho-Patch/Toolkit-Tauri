@@ -120,6 +120,15 @@
   }
 }
 
+@mixin overview-soft-text-palette {
+  --overview-text-strong: color-mix(in srgb, var(--color-text-primary) 82%, var(--color-text-muted) 18%);
+  --overview-text-body: color-mix(in srgb, var(--color-text-secondary) 76%, var(--color-text-muted) 24%);
+  --overview-text-subtle: color-mix(in srgb, var(--color-text-muted) 86%, var(--surface-elevated-strong) 14%);
+  --overview-primary-text: color-mix(in srgb, var(--color-primary) 82%, var(--color-text-secondary) 18%);
+  --overview-success-text: color-mix(in srgb, var(--color-success) 78%, var(--color-text-secondary) 22%);
+  --overview-violet-text: color-mix(in srgb, var(--brand-violet) 78%, var(--color-text-secondary) 22%);
+}
+
 @keyframes overview-panel-enter {
   from {
     opacity: 0;

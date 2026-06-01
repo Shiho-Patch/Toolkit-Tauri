@@ -175,6 +175,7 @@ const getGroupVars = (group, index = 0) => ({
 }
 
 .inspection-report {
+  @include overview-soft-text-palette;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -226,7 +227,7 @@ const getGroupVars = (group, index = 0) => ({
   border-radius: 13px;
   background: linear-gradient(135deg, rgba(168, 85, 247, 0.18), rgba(168, 85, 247, 0.06));
   border: 1px solid rgba(168, 85, 247, 0.24);
-  color: var(--brand-violet);
+  color: var(--overview-violet-text);
   box-shadow: inset 0 0 0 1px var(--border-strong), 0 10px 18px rgba(168, 85, 247, 0.12);
 }
 
@@ -238,7 +239,7 @@ const getGroupVars = (group, index = 0) => ({
 }
 
 .inspection-kicker {
-  color: var(--color-text-secondary);
+  color: var(--overview-text-body);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.16em;
@@ -247,7 +248,7 @@ const getGroupVars = (group, index = 0) => ({
 
 .inspection-title {
   margin: 0;
-  color: var(--color-text-primary);
+  color: var(--overview-text-strong);
   font-size: 17px;
   font-weight: 800;
   line-height: 1.2;
@@ -262,7 +263,7 @@ const getGroupVars = (group, index = 0) => ({
   border-radius: 999px;
   background: color-mix(in srgb, var(--brand-violet) 9%, transparent);
   border: 1px solid color-mix(in srgb, var(--brand-violet) 22%, transparent);
-  color: var(--brand-violet);
+  color: var(--overview-violet-text);
   font-size: 14px;
   font-weight: 900;
   font-feature-settings: 'tnum' 1;
@@ -271,7 +272,7 @@ const getGroupVars = (group, index = 0) => ({
 .inspection-count small {
   font-size: 10px;
   font-weight: 800;
-  color: var(--color-text-secondary);
+  color: var(--overview-text-body);
   letter-spacing: 0.08em;
 }
 
@@ -342,7 +343,7 @@ const getGroupVars = (group, index = 0) => ({
 }
 
 .report-group-kicker {
-  color: var(--color-text-muted);
+  color: var(--overview-text-subtle);
   font-size: 10px;
   font-weight: 900;
   letter-spacing: 0.16em;
@@ -351,7 +352,7 @@ const getGroupVars = (group, index = 0) => ({
 
 .report-group-titlebox h3 {
   margin: 0;
-  color: var(--color-text-primary);
+  color: var(--overview-text-strong);
   font-size: 14px;
   font-weight: 900;
   line-height: 1.2;
@@ -365,7 +366,7 @@ const getGroupVars = (group, index = 0) => ({
   padding: 0 8px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--report-group-accent) 10%, transparent);
-  color: var(--report-group-accent);
+  color: color-mix(in srgb, var(--report-group-accent) 78%, var(--overview-text-body) 22%);
   font-size: 12px;
   font-weight: 900;
   font-feature-settings: 'tnum' 1;
@@ -427,7 +428,7 @@ const getGroupVars = (group, index = 0) => ({
 }
 
 .report-item-name {
-  color: var(--color-text-secondary);
+  color: var(--overview-text-body);
   font-size: 12px;
   font-weight: 800;
 }
@@ -435,7 +436,7 @@ const getGroupVars = (group, index = 0) => ({
 .report-value {
   min-width: 0;
   overflow: hidden;
-  color: var(--color-text-primary);
+  color: var(--overview-text-strong);
   font-size: 13px;
   font-weight: 800;
   text-align: right;
