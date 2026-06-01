@@ -39,6 +39,13 @@ export async function bootPatchOneKeyRoot(request) {
   });
 }
 
+export async function bootPatchUninstallRoot(request) {
+  return await invoke('boot_patch_uninstall_root', {
+    serial: getSerial(),
+    request,
+  });
+}
+
 export async function prepareBootPatchAutoSource() {
   return await invoke('prepare_boot_patch_auto_source', {
     serial: getSerial(),

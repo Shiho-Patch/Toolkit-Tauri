@@ -13,6 +13,7 @@
       @update:patch-vbmeta-flag="form.patchVbmetaFlag = $event"
       @update:recovery-mode="form.recoveryMode = $event"
       @update:patch-mode="form.patchMode = $event"
+      @update:auto-fetch-boot-source="form.autoFetchBootSource = $event"
       @select-boot="selectBootFile"
       @update:boot-path="form.bootPath = $event"
       @update:magisk-apk-path="form.magiskApkPath = $event"
@@ -25,6 +26,7 @@
       @select-output="selectOutputDir"
       @start="startPatch"
       @one-key-root="startOneKeyRoot"
+      @uninstall-root="startUninstallRoot"
       @reset="resetForm"
     />
 
@@ -78,10 +80,12 @@ const form = reactive({
   kernelSuAllowShell: false,
   kernelSuEnableAdbd: false,
   cleanupRemote: true,
+  autoFetchBootSource: true,
 });
 
 const patching = ref(false);
 const rooting = ref(false);
+const unrooting = ref(false);
 const defaultOutputDir = ref('');
 const floatingLogRef = ref(null);
 const skipNextKernelSuRuntimeAutoRefresh = ref(false);
@@ -116,6 +120,7 @@ const {
   form,
   patching,
   rooting,
+  unrooting,
   addLocalLog: (...args) => workflowApi?.addLocalLog(...args),
 });
 
@@ -124,6 +129,7 @@ workflowApi = useBootPatchWorkflow({
   isConnected,
   patching,
   rooting,
+  unrooting,
   defaultOutputDir,
   floatingLogRef,
   kernelSuKmiOptions,
@@ -150,6 +156,7 @@ const {
   remoteWorkDir,
   canPatch,
   canRoot,
+  canUninstallRoot,
   rootTargetPartition,
   rootPatchToolLabel,
   patchSteps,
@@ -158,6 +165,7 @@ const {
   selectOutputDir,
   startPatch,
   startOneKeyRoot,
+  startUninstallRoot,
   resetForm,
   ensureApatchSuperKeyFilled,
   handleBootPatchLog,
@@ -170,8 +178,10 @@ const modeState = computed(() => ({
 const executionState = computed(() => ({
   canPatch: canPatch.value,
   canRoot: canRoot.value,
+  canUninstallRoot: canUninstallRoot.value,
   patching: patching.value,
   rooting: rooting.value,
+  unrooting: unrooting.value,
   kernelSuRuntimeLoading: kernelSuRuntimeLoading.value,
   isConnected: isConnected.value,
 }));
@@ -186,6 +196,7 @@ const patchFlags = computed(() => ({
 const sourceState = computed(() => ({
   bootPath: form.bootPath,
   outputDir: form.outputDir,
+  autoFetchBootSource: form.autoFetchBootSource,
 }));
 const toolState = computed(() => ({
   magiskApkPath: form.magiskApkPath,
@@ -225,8 +236,8 @@ async function initializeBootPatchPage() {
 }
 
 async function refresh() {
-  if (patching.value || rooting.value) {
-    ElMessage.warning('当前正在执行 Boot 修补流程，暂时不能刷新页面');
+  if (patching.value || rooting.value || unrooting.value) {
+    ElMessage.warning('当前正在执行 Boot 修补 / 刷入流程，暂时不能刷新页面');
     return;
   }
 

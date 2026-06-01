@@ -262,7 +262,7 @@ pub(super) async fn patch_boot_image_impl(
                     "PREP",
                 );
                 let local_boot_path = PathBuf::from(requested_boot_path);
-                let target_partition = infer_target_partition_from_boot_path(&local_boot_path);
+                let target_partition = infer_strict_target_partition_from_boot_path(&local_boot_path)?;
                 (local_boot_path, target_partition)
             };
 
@@ -561,7 +561,7 @@ pub(super) async fn patch_boot_image_impl(
                 "PREP",
             );
             let local_boot_path = PathBuf::from(requested_boot_path);
-            let target_partition = infer_target_partition_from_boot_path(&local_boot_path);
+            let target_partition = infer_strict_target_partition_from_boot_path(&local_boot_path)?;
             if is_apatch_mode {
                 ensure_apatch_boot_partition(&target_partition)?;
             }
@@ -986,6 +986,389 @@ pub(super) async fn prepare_boot_patch_auto_source_impl(
 ) -> Result<BootPatchAutoSourceResponse, String> {
     let serial_ref = serial.as_deref().filter(|value| !value.is_empty());
     resolve_boot_patch_auto_source(&window, &paths.adb, serial_ref).await
+}
+
+async fn resolve_boot_image_sources_for_flash(
+    window: &Window,
+    requested_boot_path: &str,
+    local_cleanup_dirs: &mut Vec<PathBuf>,
+) -> Result<Vec<(PathBuf, String)>, String> {
+    let requested_boot_path = requested_boot_path.trim();
+    if requested_boot_path.is_empty() {
+        return Err("Boot 镜像路径不能为空".to_string());
+    }
+
+    let boot_images = if is_payload_source(requested_boot_path) {
+        emit_log(
+            window,
+            format!("已进入 Payload 模式，输入来源: {}", requested_boot_path),
+            "info",
+            "PREP",
+        );
+        let payload_temp_dir = std::env::temp_dir().join(PAYLOAD_TEMP_DIR_NAME);
+        let info_dir = payload_temp_dir.join("info");
+        let extract_dir = payload_temp_dir.join("extract");
+        recreate_local_dir(&payload_temp_dir)
+            .map_err(|e| format!("重建 Payload 临时目录失败: {}", e))?;
+        emit_log(
+            window,
+            format!("Payload 临时工作目录: {}", payload_temp_dir.display()),
+            "info",
+            "PREP",
+        );
+        emit_log(
+            window,
+            format!("Payload 信息输出目录: {}", info_dir.display()),
+            "info",
+            "PREP",
+        );
+        emit_log(
+            window,
+            format!("Payload 镜像提取目录: {}", extract_dir.display()),
+            "info",
+            "PREP",
+        );
+        local_cleanup_dirs.push(payload_temp_dir.clone());
+        let partitions = inspect_payload_partitions(window, requested_boot_path, &info_dir).await?;
+        let mut selected_partitions = Vec::new();
+        for expected_partition in ["init_boot", "boot"] {
+            if let Some(partition_name) = partitions
+                .iter()
+                .filter_map(|item| item.get("partition_name").and_then(|value| value.as_str()))
+                .find(|name| normalized_patch_partition_name(name) == expected_partition)
+            {
+                selected_partitions.push(partition_name.to_string());
+            }
+        }
+
+        if selected_partitions.is_empty() {
+            return Err("未在 Payload 中找到可刷入的 init_boot / boot 分区".to_string());
+        }
+
+        let mut boot_images = Vec::new();
+        for selected_partition in selected_partitions {
+            let target_partition = normalized_patch_partition_name(&selected_partition);
+            let extracted_boot_path = extract_payload_partition_for_patch(
+                window,
+                requested_boot_path,
+                &selected_partition,
+                &extract_dir,
+            )
+            .await?;
+            emit_log(
+                window,
+                format!(
+                    "Payload 提取完成，{} 待刷入官方镜像路径: {}",
+                    target_partition,
+                    extracted_boot_path.display()
+                ),
+                "success",
+                "PREP",
+            );
+            boot_images.push((extracted_boot_path, target_partition));
+        }
+        boot_images
+    } else {
+        emit_log(
+            window,
+            format!("已进入本地镜像模式，直接使用官方镜像文件: {}", requested_boot_path),
+            "info",
+            "PREP",
+        );
+        let local_boot_path = PathBuf::from(requested_boot_path);
+        let target_partition = infer_strict_target_partition_from_boot_path(&local_boot_path)?;
+        vec![(local_boot_path, target_partition)]
+    };
+
+    for (boot_path, target_partition) in &boot_images {
+        if !boot_path.exists() {
+            return Err(format!("Boot 文件不存在: {}", boot_path.display()));
+        }
+        if !boot_path.is_file() {
+            return Err(format!("Boot 路径不是文件: {}", boot_path.display()));
+        }
+        if !is_supported_root_partition(target_partition) {
+            return Err(format!(
+                "卸载 Root 仅支持刷入 boot / init_boot，当前分区为: {}",
+                target_partition
+            ));
+        }
+    }
+
+    Ok(boot_images)
+}
+
+async fn flash_boot_images_with_fastboot_fallback(
+    window: &Window,
+    adb_path: &PathBuf,
+    fastboot_path: &PathBuf,
+    adb_serial: Option<&str>,
+    boot_images: &[(PathBuf, String)],
+    target_slot_suffix: Option<&str>,
+    operation_label: &str,
+) -> Result<(String, Vec<String>), String> {
+    let current_mode = detect_current_device_mode(adb_path, fastboot_path, adb_serial).await?;
+    if current_mode != "device" {
+        return Err(format!(
+            "{}需要设备先处于 ADB 已连接状态，当前模式为: {}",
+            operation_label, current_mode
+        ));
+    }
+
+    emit_log(window, "准备重启到 Fastboot", "info", "ROOT");
+    run_checked_adb(
+        window,
+        adb_path,
+        adb_serial,
+        &["reboot".to_string(), "bootloader".to_string()],
+        "ROOT",
+        "重启到 Fastboot 失败",
+    )
+    .await?;
+
+    let mut fastboot_serial = ensure_fastboot_mode(window, adb_path, fastboot_path, adb_serial).await?;
+    let mut flashed_partitions = Vec::new();
+    let mut flashed_mode = "fastboot".to_string();
+
+    for (image_path, target_partition) in boot_images {
+        emit_log(
+            window,
+            format!("开始在 Fastboot 模式刷入 {}", target_partition),
+            "info",
+            "ROOT",
+        );
+        match flash_patched_image(
+            window,
+            fastboot_path,
+            fastboot_serial.as_deref(),
+            target_partition,
+            target_slot_suffix,
+            image_path,
+        )
+        .await
+        {
+            Ok(flash_partition) => flashed_partitions.push(flash_partition),
+            Err(_fastboot_error) => {
+                emit_log(
+                    window,
+                    format!(
+                        "Fastboot 模式刷入 {} 失败，准备切换到 FastbootD 重试剩余分区",
+                        target_partition
+                    ),
+                    "warning",
+                    "ROOT",
+                );
+
+                if let Err(error) = run_checked_fastboot(
+                    window,
+                    fastboot_path,
+                    fastboot_serial.as_deref(),
+                    &["reboot".to_string(), "fastboot".to_string()],
+                    "ROOT",
+                    "从 Fastboot 重启到 FastbootD 失败",
+                )
+                .await
+                {
+                    reboot_system_from_fastboot_best_effort(
+                        window,
+                        fastboot_path,
+                        fastboot_serial.as_deref(),
+                        "Fastboot 刷入失败，且无法切换到 FastbootD",
+                    )
+                    .await;
+                    return Err(error);
+                }
+
+                if let Err(error) = wait_for_expected_mode(
+                    adb_path,
+                    fastboot_path,
+                    adb_serial,
+                    &["fastbootd"],
+                    DEVICE_MODE_WAIT_ATTEMPTS,
+                    DEVICE_MODE_WAIT_INTERVAL_MS,
+                )
+                .await
+                {
+                    reboot_system_from_fastboot_best_effort(
+                        window,
+                        fastboot_path,
+                        fastboot_serial.as_deref(),
+                        "等待设备进入 FastbootD 超时",
+                    )
+                    .await;
+                    return Err(error);
+                }
+
+                fastboot_serial = resolve_fastboot_serial(fastboot_path, adb_serial).await?;
+                flashed_mode = "fastbootd".to_string();
+                emit_log(
+                    window,
+                    format!("开始在 FastbootD 模式刷入 {}", target_partition),
+                    "info",
+                    "ROOT",
+                );
+
+                match flash_patched_image(
+                    window,
+                    fastboot_path,
+                    fastboot_serial.as_deref(),
+                    target_partition,
+                    target_slot_suffix,
+                    image_path,
+                )
+                .await
+                {
+                    Ok(flash_partition) => flashed_partitions.push(flash_partition),
+                    Err(fastbootd_error) => {
+                        emit_log(
+                            window,
+                            format!(
+                                "FastbootD 模式刷入 {} 仍然失败，请查看上一条 FLASH 日志",
+                                target_partition
+                            ),
+                            "error",
+                            "ROOT",
+                        );
+                        reboot_system_from_fastboot_best_effort(
+                            window,
+                            fastboot_path,
+                            fastboot_serial.as_deref(),
+                            "FastbootD 刷入失败，按要求直接开机",
+                        )
+                        .await;
+                        return Err(format!("刷入 {} 失败: {}", target_partition, fastbootd_error));
+                    }
+                }
+            }
+        }
+    }
+
+    emit_log(
+        window,
+        format!("{} 分区刷入完成，准备重启系统", flashed_partitions.join("、")),
+        "success",
+        "ROOT",
+    );
+    run_checked_fastboot(
+        window,
+        fastboot_path,
+        fastboot_serial.as_deref(),
+        &["reboot".to_string()],
+        "ROOT",
+        "重启回系统失败",
+    )
+    .await?;
+
+    Ok((flashed_mode, flashed_partitions))
+}
+
+pub(super) async fn boot_patch_uninstall_root_impl(
+    window: Window,
+    paths: State<'_, AppPaths>,
+    serial: Option<String>,
+    request: UninstallRootRequest,
+) -> Result<UninstallRootResponse, String> {
+    let adb_serial = serial.as_deref().filter(|value| !value.is_empty());
+    let adb_path = &paths.adb;
+    let fastboot_path = &paths.fastboot;
+    let requested_boot_path = request.boot_path.trim();
+    let mut local_cleanup_dirs: Vec<PathBuf> = Vec::new();
+
+    let result = async {
+        if requested_boot_path.is_empty() {
+            return Err("Boot 镜像路径不能为空".to_string());
+        }
+
+        emit_log(&window, "开始执行卸载 Root 流程", "info", "ROOT");
+        emit_log(
+            &window,
+            "将直接刷回官方 boot / init_boot 镜像，不执行修补、不安装 APK",
+            "info",
+            "ROOT",
+        );
+
+        let official_images =
+            resolve_boot_image_sources_for_flash(&window, requested_boot_path, &mut local_cleanup_dirs)
+                .await?;
+        let target_slot_suffix = detect_target_slot_suffix_best_effort(
+            &window,
+            adb_path,
+            adb_serial,
+            true,
+        )
+        .await?;
+        let requested_slot_suffix = normalize_slot_suffix(&target_slot_suffix);
+
+        for (official_image_path, target_partition) in &official_images {
+            emit_log(
+                &window,
+                format!("{} 官方镜像路径: {}", target_partition, official_image_path.display()),
+                "info",
+                "ROOT",
+            );
+        }
+        let target_partitions: Vec<String> = official_images
+            .iter()
+            .map(|(_, target_partition)| target_partition.clone())
+            .collect();
+        emit_log(
+            &window,
+            format!("目标刷入分区: {}", target_partitions.join("、")),
+            "info",
+            "ROOT",
+        );
+        if let Some(slot_suffix) = requested_slot_suffix.as_deref() {
+            emit_log(
+                &window,
+                format!("目标刷入插槽: {}", slot_suffix),
+                "info",
+                "ROOT",
+            );
+        }
+
+        let (flashed_mode, flashed_partitions) = flash_boot_images_with_fastboot_fallback(
+            &window,
+            adb_path,
+            fastboot_path,
+            adb_serial,
+            &official_images,
+            requested_slot_suffix.as_deref(),
+            "卸载 Root ",
+        )
+        .await?;
+
+        emit_log(
+            &window,
+            format!(
+                "卸载 Root 完成，已在 {} 模式刷入 {}",
+                flashed_mode, flashed_partitions.join("、")
+            ),
+            "success",
+            "DONE",
+        );
+
+        let boot_paths: Vec<String> = official_images
+            .iter()
+            .map(|(official_image_path, _)| official_image_path.to_string_lossy().to_string())
+            .collect();
+        Ok(UninstallRootResponse {
+            boot_path: boot_paths.first().cloned().unwrap_or_default(),
+            boot_paths,
+            target_partition: target_partitions.first().cloned().unwrap_or_default(),
+            target_partitions,
+            target_slot_suffix: requested_slot_suffix.unwrap_or_default(),
+            flashed_partition: flashed_partitions.first().cloned().unwrap_or_default(),
+            flashed_partitions,
+            flashed_mode,
+        })
+    }
+    .await;
+
+    for local_dir in local_cleanup_dirs {
+        cleanup_local_dir(&window, &local_dir);
+    }
+
+    result
 }
 
 pub(super) async fn boot_patch_one_key_root_impl(

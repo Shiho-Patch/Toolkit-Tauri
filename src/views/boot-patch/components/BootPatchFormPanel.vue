@@ -3,7 +3,7 @@
     <div :class="['workspace-column',{'is-magisk': !isKernelSuMode && !isApatchMode}]">
       <section class="workspace-stage workspace-stage--inputs">
         <div class="field-grid">
-          <article class="field-block field-block--full" :class="{ 'is-ready': bootPath }">
+          <article class="field-block field-block--full">
             <div class="field-head">
               <div class="field-head__main">
                 <div class="field-icon field-icon--primary">
@@ -37,9 +37,6 @@
                 </div>
               </div>
 
-              <div class="field-status-pill" :class="{ 'is-ready': bootPath }">
-                {{ bootPath ? '已就绪' : '待填写' }}
-              </div>
             </div>
 
             <div class="path-row path-row--primary">
@@ -48,11 +45,12 @@
                 :model-value="bootPath"
                 :placeholder="bootInputPlaceholder"
                 clearable
+                :disabled="isBusy || autoFetchBootSource"
                 @update:model-value="$emit('update:boot-path', $event)"
               />
 
               <div class="field-actions">
-                <el-button class="action-btn" type="primary" :disabled="isBusy" @click="$emit('select-boot')">
+                <el-button class="action-btn" type="primary" :disabled="isBusy || autoFetchBootSource" @click="$emit('select-boot')">
                   选择
                 </el-button>
               </div>
@@ -63,7 +61,7 @@
             </p>
           </article>
 
-          <article class="field-block field-block--full" :class="{ 'is-ready': currentToolPath }">
+          <article class="field-block field-block--full">
             <div class="field-head">
               <div class="field-head__main">
                 <div class="field-icon field-icon--info">
@@ -74,9 +72,6 @@
                 </div>
               </div>
 
-              <div class="field-status-pill" :class="{ 'is-ready': currentToolPath }">
-                {{ currentToolPath ? '已选择' : '待选择' }}
-              </div>
             </div>
 
             <div class="path-row">
@@ -102,10 +97,7 @@
             </div> -->
           </article>
 
-          <article
-            class="field-block field-block--full field-block--collapsible"
-            :class="{ 'is-ready': outputDir, 'is-collapsed': !isOutputExpanded }"
-          >
+          <article class="field-block field-block--full field-block--collapsible">
             <div class="field-head">
               <div class="field-head__main">
                 <div class="field-icon field-icon--success">
@@ -117,29 +109,9 @@
                 </div>
               </div>
 
-              <div class="field-head__aside">
-                <!-- <div class="field-status-pill" :class="{ 'is-ready': outputDir }">
-                  {{ outputDir ? '已指定' : '待指定' }}
-                </div> -->
-                <button
-                  type="button"
-                  class="field-toggle"
-                  :aria-expanded="String(isOutputExpanded)"
-                  @click="toggleOutputExpanded"
-                >
-                  <span>{{ isOutputExpanded ? '收起' : '展开' }}</span>
-                  <SmartIcon
-                    name="chevron_down"
-                    :size="14"
-                    color="var(--color-info)"
-                    :show-background="false"
-                    :show-decoration="false"
-                  />
-                </button>
-              </div>
             </div>
 
-            <div v-if="isOutputExpanded" class="field-collapse-body">
+            <div class="field-collapse-body">
               <div class="path-row">
                 <el-input class="field-input" :model-value="outputDir" readonly placeholder="请选择输出目录" />
                 <el-button class="action-btn action-btn--soft" :disabled="isBusy" @click="$emit('select-output')">
@@ -154,7 +126,7 @@
             </div> -->
           </article>
 
-          <article v-if="isKernelSuMode" class="field-block field-block--full" :class="{ 'is-ready': kernelSuKmi }">
+          <article v-if="isKernelSuMode" class="field-block field-block--full">
             <div class="field-head">
               <div class="field-head__main">
                 <div class="field-icon field-icon--warning">
@@ -166,9 +138,6 @@
                 </div>
               </div>
 
-              <div class="field-status-pill" :class="{ 'is-ready': kernelSuKmi }">
-                {{ kernelSuKmi ? '已设置' : '自动判断' }}
-              </div>
             </div>
 
             <div class="path-row">
@@ -197,7 +166,7 @@
             </div> -->
           </article>
 
-          <article v-if="isApatchMode" class="field-block field-block--full" :class="{ 'is-ready': apatchSuperKey }">
+          <article v-if="isApatchMode" class="field-block field-block--full">
             <div class="field-head">
               <div class="field-head__main">
                 <div class="field-icon field-icon--warning">
@@ -209,9 +178,6 @@
                 </div>
               </div>
 
-              <div class="field-status-pill" :class="{ 'is-ready': apatchSuperKey }">
-                {{ apatchSuperKey ? '已设置' : '待设置' }}
-              </div>
             </div>
 
             <div class="path-row">
@@ -254,7 +220,15 @@
           >
             一键 Root
           </el-button>
-          <el-button class="reset-btn" :disabled="isBusy" @click="$emit('reset')">重置</el-button>
+          <el-button
+            class="unroot-btn"
+            :loading="unrooting"
+            :disabled="isBusy || !canUninstallRoot"
+            @click="$emit('uninstall-root')"
+          >
+            卸载root
+          </el-button>
+          <!-- <el-button class="reset-btn" :disabled="isBusy" @click="$emit('reset')">重置</el-button> -->
         </div>
       </section>
     </div>
@@ -262,7 +236,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import SmartIcon from '@/components/common/SmartIcon.vue';
 
 function getPathTail(value) {
@@ -332,6 +306,7 @@ const rootState = computed(() => props.rootState || {});
 const patchMode = computed(() => modeState.value.patchMode || 'magisk');
 const bootPath = computed(() => sourceState.value.bootPath || '');
 const outputDir = computed(() => sourceState.value.outputDir || '');
+const autoFetchBootSource = computed(() => sourceState.value.autoFetchBootSource !== false);
 const magiskApkPath = computed(() => toolState.value.magiskApkPath || '');
 const magiskApkOptions = computed(() => toolState.value.magiskApkOptions || []);
 const magiskApkDir = computed(() => toolState.value.magiskApkDir || '');
@@ -347,9 +322,11 @@ const kernelSuKmiOptions = computed(() => kernelSuState.value.kernelSuKmiOptions
 const kernelSuDetectedKmi = computed(() => kernelSuState.value.kernelSuDetectedKmi || '');
 const canPatch = computed(() => executionState.value.canPatch === true);
 const canRoot = computed(() => executionState.value.canRoot === true);
+const canUninstallRoot = computed(() => executionState.value.canUninstallRoot === true);
 const kernelSuRuntimeLoading = computed(() => executionState.value.kernelSuRuntimeLoading === true);
 const patching = computed(() => executionState.value.patching === true);
 const rooting = computed(() => executionState.value.rooting === true);
+const unrooting = computed(() => executionState.value.unrooting === true);
 const rootTargetPartition = computed(() => rootState.value.rootTargetPartition || '');
 const rootPatchToolLabel = computed(() => rootState.value.rootPatchToolLabel || '');
 
@@ -364,10 +341,11 @@ const emit = defineEmits([
   'update:kernel-su-kmi',
   'start',
   'one-key-root',
+  'uninstall-root',
   'reset',
 ]);
 
-const isBusy = computed(() => patching.value || rooting.value || kernelSuRuntimeLoading.value);
+const isBusy = computed(() => patching.value || rooting.value || unrooting.value || kernelSuRuntimeLoading.value);
 const currentMode = computed(() => normalizePatchMode(patchMode.value));
 const currentPatchModeLabel = computed(() => getPatchModeLabel(patchMode.value));
 const isKernelSuMode = computed(() => ['kernelsu', 'kernelsu_next', 'sukisu_ultra', 'resukisu'].includes(currentMode.value));
@@ -422,12 +400,6 @@ const effectiveRootToolLabel = computed(() => rootPatchToolLabel.value || curren
 const effectiveRootTargetPartitionText = computed(() => (
   rootTargetPartition.value ? `，目标分区为 ${rootTargetPartition.value}` : ''
 ));
-const isOutputExpanded = ref(false);
-
-function toggleOutputExpanded() {
-  isOutputExpanded.value = !isOutputExpanded.value;
-}
-
 function handleToolChange(value) {
   if (isKernelSuMode.value) {
     emit('update:kernel-su-path', value);
@@ -611,75 +583,6 @@ function handleToolChange(value) {
   box-shadow: none;
 }
 
-.field-status-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: var(--radius-full);
-  border: 1px solid rgba(var(--color-warning-rgb), 0.22);
-  background: rgba(var(--color-warning-rgb), 0.08);
-  color: var(--text-warning-strong);
-  font-size: 12px;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-
-.field-status-pill.is-ready {
-  border-color: rgba(var(--color-success-rgb), 0.18);
-  background: rgba(var(--color-success-rgb), 0.08);
-  color: var(--color-success);
-}
-
-.field-block--collapsible.is-collapsed {
-  padding-bottom: 14px;
-}
-
-.field-block--collapsible.is-collapsed .field-head {
-  margin-bottom: 0px;
-}
-
-.field-toggle {
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid rgba(var(--color-info-rgb), 0.16);
-  border-radius: var(--radius-full);
-  background: rgba(var(--color-info-rgb), 0.08);
-  color: var(--color-info);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
-}
-
-.field-toggle:hover {
-  transform: translateY(-1px);
-  border-color: rgba(var(--color-info-rgb), 0.24);
-  background: rgba(var(--color-info-rgb), 0.12);
-}
-
-.field-toggle:focus-visible {
-  outline: none;
-  border-color: rgba(var(--color-info-rgb), 0.28);
-  box-shadow: 0 0 0 3px rgba(var(--color-info-rgb), 0.12);
-}
-
-.field-toggle span {
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.field-toggle :deep(.smart-icon-svg) {
-  transition: transform 0.2s ease;
-  transform: rotate(0deg);
-}
-
-.field-toggle[aria-expanded='true'] :deep(.smart-icon-svg) {
-  transform: rotate(180deg);
-}
-
 .path-row {
   display: flex;
   align-items: center;
@@ -803,6 +706,7 @@ function handleToolChange(value) {
 
 .run-btn,
 .root-btn,
+.unroot-btn,
 .reset-btn {
   height: 40px;
   padding: 12px 24px;
@@ -835,6 +739,20 @@ function handleToolChange(value) {
   transform: translateY(-1px);
   border-color: rgba(var(--color-success-rgb), 0.34) !important;
   box-shadow: 0 14px 24px rgba(var(--color-success-rgb), 0.16);
+}
+
+.unroot-btn {
+  padding: 12px 24px;
+  box-sizing: border-box;
+  border-color: rgba(var(--color-danger-rgb), 0.22) !important;
+  background: rgba(var(--color-danger-rgb), 0.08) !important;
+  color: var(--color-danger) !important;
+}
+
+.unroot-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(var(--color-danger-rgb), 0.32) !important;
+  box-shadow: 0 14px 24px rgba(var(--color-danger-rgb), 0.14);
 }
 
 .reset-btn {

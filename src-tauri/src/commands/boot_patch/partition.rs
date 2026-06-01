@@ -73,17 +73,24 @@ pub(super) fn build_partition_with_slot_suffix(
 }
 
 pub(super) fn infer_target_partition_from_boot_path(boot_path: &Path) -> String {
+    infer_strict_target_partition_from_boot_path(boot_path).unwrap_or_else(|_| "boot".to_string())
+}
+
+pub(super) fn infer_strict_target_partition_from_boot_path(boot_path: &Path) -> Result<String, String> {
     let file_name = boot_path
         .file_name()
         .and_then(|value| value.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
 
-    if file_name.contains("init_boot") {
-        return "init_boot".to_string();
+    match file_name.as_str() {
+        "boot.img" => Ok("boot".to_string()),
+        "init_boot.img" => Ok("init_boot".to_string()),
+        _ => Err(format!(
+            "本地镜像文件只接受明确的 boot.img 或 init_boot.img，且文件名不能带 _a / _b 插槽后缀，当前文件为: {}",
+            file_name
+        )),
     }
-
-    "boot".to_string()
 }
 
 pub(super) async fn detect_current_slot_suffix(

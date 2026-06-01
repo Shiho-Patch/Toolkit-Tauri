@@ -16,9 +16,9 @@ use commands::apps::{
     get_packages, install_package, manage_package,
 };
 use commands::boot_patch::{
-    boot_patch_one_key_root, generate_apatch_super_key, get_boot_patch_tool_options,
-    get_kernelsu_runtime, prepare_boot_patch_auto_source,
-    get_kernelsu_versions, patch_boot_image,
+    boot_patch_one_key_root, boot_patch_uninstall_root, generate_apatch_super_key,
+    get_boot_patch_tool_options, get_kernelsu_runtime, get_kernelsu_versions,
+    patch_boot_image, prepare_boot_patch_auto_source,
 };
 use commands::device::{
     adb_pair, adb_send_keyevent, check_file_exists, delete_sys_prop, device_reboot, get_app_status,
@@ -146,6 +146,7 @@ pub fn run() {
             get_kernelsu_versions,
             prepare_boot_patch_auto_source,
             boot_patch_one_key_root,
+            boot_patch_uninstall_root,
             fetch_hyperos_catalog,
             fetch_hyperos_model_roms,
             fetch_miuier_catalog,

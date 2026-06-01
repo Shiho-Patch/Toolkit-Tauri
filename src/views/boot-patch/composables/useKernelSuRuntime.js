@@ -2,7 +2,7 @@ import { ref } from 'vue';
 import { getKernelSuRuntime } from '@/api/bootPatch';
 import { isKernelSuMode } from './bootPatchMode';
 
-export function useKernelSuRuntime({ form, patching, rooting, addLocalLog }) {
+export function useKernelSuRuntime({ form, patching, rooting, unrooting, addLocalLog }) {
   const kernelSuRuntimeLoading = ref(false);
   const kernelSuKmiOptions = ref([]);
   const kernelSuDetectedKmi = ref('');
@@ -14,7 +14,7 @@ export function useKernelSuRuntime({ form, patching, rooting, addLocalLog }) {
     const currentPath = String(form.kernelSuPath || '').trim();
     const previousSuggestedKmi = kernelSuSuggestedKmi.value;
     const requestId = ++kernelSuRuntimeRequestId;
-    const shouldFreezeRuntimeState = () => patching.value || rooting.value;
+    const shouldFreezeRuntimeState = () => patching.value || rooting.value || unrooting?.value;
     const shouldMuteRuntimeFeedback = () => silent || shouldFreezeRuntimeState();
 
     if (!isKernelSuMode(form.patchMode)) {

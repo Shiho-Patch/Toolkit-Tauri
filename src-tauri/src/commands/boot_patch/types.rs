@@ -73,6 +73,25 @@ pub struct OneKeyRootResponse {
 
 #[derive(Debug, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
+pub struct UninstallRootRequest {
+    pub boot_path: String,
+}
+
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct UninstallRootResponse {
+    pub boot_path: String,
+    pub boot_paths: Vec<String>,
+    pub target_partition: String,
+    pub target_partitions: Vec<String>,
+    pub target_slot_suffix: String,
+    pub flashed_partition: String,
+    pub flashed_partitions: Vec<String>,
+    pub flashed_mode: String,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
 pub struct KernelSuRuntimeRequest {
     pub kernel_su_path: String,
     #[serde(default)]

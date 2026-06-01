@@ -4,6 +4,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   bootPatchOneKeyRoot,
+  bootPatchUninstallRoot,
   generateApatchSuperKey as requestApatchSuperKey,
   patchBootImage,
   prepareBootPatchAutoSource,
@@ -24,6 +25,7 @@ export function useBootPatchWorkflow({
   isConnected,
   patching,
   rooting,
+  unrooting,
   defaultOutputDir,
   floatingLogRef,
   kernelSuKmiOptions,
@@ -81,6 +83,7 @@ export function useBootPatchWorkflow({
 
     return true;
   });
+  const canUninstallRoot = computed(() => isConnected.value);
   const rootTargetPartition = computed(() => {
     const partition = latestPatchResult.value?.targetPartition || '';
     const slotSuffix = latestPatchResult.value?.targetSlotSuffix || '';
@@ -89,6 +92,38 @@ export function useBootPatchWorkflow({
   const rootPatchToolLabel = computed(() => latestPatchResult.value?.toolLabel || '');
   const activePatchMode = computed(() => normalizePatchMode(latestPatchResult.value?.patchMode || form.patchMode));
   const patchSteps = computed(() => {
+    if (unrooting?.value) {
+      const definitions = [
+        { key: 'prepare', label: '准备官方镜像', desc: '解析 Boot 来源并确定 boot / init_boot 目标分区' },
+        { key: 'root', label: '重启 Fastboot', desc: '重启设备并确认 Fastboot / FastbootD 刷入模式' },
+        { key: 'flash', label: '刷回官方镜像', desc: '将官方镜像刷入当前槽位对应分区' },
+        { key: 'done', label: '重启系统', desc: '刷入完成后重启回系统' },
+      ];
+
+      if (status.value === 'idle') {
+        return definitions.map((step) => ({ ...step, state: 'idle' }));
+      }
+
+      if (status.value === 'done') {
+        return definitions.map((step) => ({ ...step, state: 'done' }));
+      }
+
+      const activeStatus = status.value === 'error' ? lastProgressStatus.value : status.value;
+      const activeIndex = definitions.findIndex((step) => step.key === activeStatus);
+
+      return definitions.map((step, index) => {
+        if (activeIndex === -1) return { ...step, state: 'idle' };
+        if (status.value === 'error') {
+          if (index < activeIndex) return { ...step, state: 'done' };
+          if (index === activeIndex) return { ...step, state: 'error' };
+          return { ...step, state: 'idle' };
+        }
+        if (index < activeIndex) return { ...step, state: 'done' };
+        if (index === activeIndex) return { ...step, state: 'active' };
+        return { ...step, state: 'idle' };
+      });
+    }
+
     const definitions = isKernelSuMode(activePatchMode.value)
       ? [
         { key: 'prepare', label: '准备参数', desc: '校验输入、解析镜像来源并确定输出文件名' },
@@ -278,13 +313,32 @@ export function useBootPatchWorkflow({
     return extension === 'bin' || extension === 'zip';
   }
 
+  function getLocalBootImageValidationMessage(value) {
+    const normalized = String(value || '').trim();
+    if (!normalized || isPayloadLikeBootSource(normalized) || isHttpUrl(normalized)) {
+      return '';
+    }
+
+    const fileName = getFileTail(normalized).toLowerCase();
+    if (fileName !== 'boot.img' && fileName !== 'init_boot.img') {
+      return '本地镜像文件只接受明确的 boot.img 或 init_boot.img，且文件名不能带 _a / _b 插槽后缀';
+    }
+
+    return '';
+  }
+
   function getApatchBootSourceValidationMessage(value, mode = form.patchMode) {
     const normalized = String(value || '').trim();
     if (!normalized || isPayloadLikeBootSource(normalized)) {
       return '';
     }
 
-    if (getFileTail(normalized).toLowerCase().includes('init_boot')) {
+    const localBootImageError = getLocalBootImageValidationMessage(normalized);
+    if (localBootImageError) {
+      return localBootImageError;
+    }
+
+    if (getFileTail(normalized).toLowerCase() === 'init_boot.img') {
       return `${getPatchModeLabel(mode)} 官方仅支持 boot.img，本地 init_boot.img 不能用于修补`;
     }
 
@@ -341,7 +395,7 @@ export function useBootPatchWorkflow({
       return true;
     }
 
-    const message = getApatchBootSourceValidationMessage(form.bootPath, mode);
+    const message = getApatchBootSourceValidationMessage(form.autoFetchBootSource ? '' : form.bootPath, mode);
     if (!message) {
       return true;
     }
@@ -405,6 +459,8 @@ export function useBootPatchWorkflow({
     if (tag === 'PULL') setStatus('pull');
     if (tag === 'PACK') setStatus('pack');
     if (tag === 'CLEAN') setStatus('clean');
+    if (tag === 'ROOT' && unrooting?.value && !['flash', 'done'].includes(status.value)) setStatus('root');
+    if (tag === 'FLASH' && unrooting?.value) setStatus('flash');
     if (tag === 'DONE') setStatus('done');
   }
 
@@ -415,12 +471,14 @@ export function useBootPatchWorkflow({
     });
     if (!selected) return;
 
+    const localBootImageError = getLocalBootImageValidationMessage(selected);
     const apatchBootSourceError = isApatchMode(form.patchMode)
       ? getApatchBootSourceValidationMessage(selected)
       : '';
-    if (apatchBootSourceError) {
-      addLocalLog(apatchBootSourceError, 'warning', 'UI');
-      ElMessage.warning(apatchBootSourceError);
+    const bootSourceError = localBootImageError || apatchBootSourceError;
+    if (bootSourceError) {
+      addLocalLog(bootSourceError, 'warning', 'UI');
+      ElMessage.warning(bootSourceError);
       return;
     }
 
@@ -451,11 +509,15 @@ export function useBootPatchWorkflow({
   }
 
   async function ensureRootBootSourceReady() {
-    if (String(form.bootPath || '').trim()) {
+    if (!form.autoFetchBootSource && String(form.bootPath || '').trim()) {
       return false;
     }
 
-    prepareRootLogSession('未填写 Boot 文件或官方链接，开始尝试从 ROM 下载页的四个站点自动匹配对应版本。');
+    if (!form.autoFetchBootSource) {
+      throw new Error('请先选择 Boot 文件或官方链接，或开启自动获取 Boot 来源');
+    }
+
+    prepareRootLogSession('已开启自动获取 Boot 来源，开始尝试从 ROM 下载页的四个站点自动匹配对应版本。');
 
     const result = await prepareBootPatchAutoSource();
     const nextBootPath = String(result?.bootPath || '').trim();
@@ -471,7 +533,7 @@ export function useBootPatchWorkflow({
   }
 
   async function startPatch() {
-    if (patching.value || rooting.value) return;
+    if (patching.value || rooting.value || unrooting?.value) return;
 
     if (!canPatch.value) {
       const patchLabel = getPatchModeLabel(form.patchMode);
@@ -502,6 +564,13 @@ export function useBootPatchWorkflow({
         return;
       }
 
+      const localBootImageError = getLocalBootImageValidationMessage(form.autoFetchBootSource ? '' : form.bootPath);
+      if (localBootImageError) {
+        addLocalLog(localBootImageError, 'warning', 'UI');
+        ElMessage.warning(localBootImageError);
+        return;
+      }
+
       if (!ensureApatchBootSourceSelection(form.patchMode)) {
         return;
       }
@@ -525,7 +594,7 @@ export function useBootPatchWorkflow({
   }
 
   async function startOneKeyRoot() {
-    if (patching.value || rooting.value) return;
+    if (patching.value || rooting.value || unrooting?.value) return;
 
     if (!isConnected.value) {
       ElMessage.warning('当前没有可用的 ADB 设备连接');
@@ -576,6 +645,13 @@ export function useBootPatchWorkflow({
       const autoFilledBootSource = await ensureRootBootSourceReady();
 
       if (!ensureOnlineRomSourceSelection()) {
+        return;
+      }
+
+      const localBootImageError = getLocalBootImageValidationMessage(form.autoFetchBootSource ? '' : form.bootPath);
+      if (localBootImageError) {
+        addLocalLog(localBootImageError, 'warning', 'UI');
+        ElMessage.warning(localBootImageError);
         return;
       }
 
@@ -658,6 +734,76 @@ export function useBootPatchWorkflow({
     }
   }
 
+  async function startUninstallRoot() {
+    if (patching.value || rooting.value || unrooting?.value) return;
+
+    if (!isConnected.value) {
+      ElMessage.warning('当前没有可用的 ADB 设备连接');
+      return;
+    }
+
+    try {
+      await ElMessageBox.confirm(
+        '将使用当前 Boot 文件 / 官方链接刷回官方 boot / init_boot 镜像；如果未填写，会先尝试自动匹配官方 ROM。该流程不会执行修补，也不会安装任何 Root 管理器 APK，并会自动重启到 Fastboot 执行刷入。',
+        '卸载 Root 确认',
+        {
+          confirmButtonText: '继续卸载',
+          cancelButtonText: '取消',
+          type: 'warning',
+        },
+      );
+    } catch {
+      return;
+    }
+
+    unrooting.value = true;
+
+    try {
+      const autoFilledBootSource = await ensureRootBootSourceReady();
+
+      if (!ensureOnlineRomSourceSelection()) {
+        return;
+      }
+
+      const localBootImageError = getLocalBootImageValidationMessage(form.autoFetchBootSource ? '' : form.bootPath);
+      if (localBootImageError) {
+        addLocalLog(localBootImageError, 'warning', 'UI');
+        ElMessage.warning(localBootImageError);
+        return;
+      }
+
+      latestPatchResult.value = null;
+      outputPath.value = '';
+      packageZipPath.value = '';
+      imageMetaPreview.value = '';
+      remoteWorkDir.value = '';
+      status.value = 'idle';
+      lastProgressStatus.value = 'idle';
+      if (!autoFilledBootSource) {
+        logs.value = [];
+      }
+      floatingLogRef.value?.open?.();
+      addLocalLog('开始执行卸载 Root 流程：将直接刷回官方 boot / init_boot 镜像，不执行修补、不安装 APK。', 'info', 'UI');
+      setStatus('prepare');
+
+      const result = await bootPatchUninstallRoot({
+        bootPath: form.autoFetchBootSource ? '' : form.bootPath,
+      });
+
+      setStatus('done');
+      const flashedPartitions = Array.isArray(result.flashedPartitions) && result.flashedPartitions.length
+        ? result.flashedPartitions.join('、')
+        : result.flashedPartition;
+      ElMessage.success(`卸载 Root 完成，已在 ${result.flashedMode} 模式刷入 ${flashedPartitions} 并重启`);
+    } catch (error) {
+      setStatus('error');
+      addLocalLog(`卸载 Root 失败：${error}`, 'error', 'UI');
+      ElMessage.error(`卸载 Root 失败：${error}`);
+    } finally {
+      unrooting.value = false;
+    }
+  }
+
   async function showRootAppInstallFallbackDialog(payload, options = {}) {
     rootAppInstallWarningShown.value = true;
     const completed = options.completed === true;
@@ -700,7 +846,7 @@ export function useBootPatchWorkflow({
     const effectivePatchMode = normalizePatchMode(form.patchMode);
     return {
       patchMode: effectivePatchMode,
-      bootPath: form.bootPath,
+      bootPath: form.autoFetchBootSource ? '' : form.bootPath,
       magiskApkPath: !isKernelSuMode(effectivePatchMode) && !isApatchMode(effectivePatchMode)
         ? getEffectivePatchToolPath(effectivePatchMode)
         : form.magiskApkPath,
@@ -767,8 +913,13 @@ export function useBootPatchWorkflow({
       throw new Error(getOnlineRomSourceValidationMessage(form.bootPath) || '在线 ROM 地址校验失败');
     }
 
+    const localBootImageError = getLocalBootImageValidationMessage(form.autoFetchBootSource ? '' : form.bootPath);
+    if (localBootImageError) {
+      throw new Error(localBootImageError);
+    }
+
     if (!ensureApatchBootSourceSelection(currentMode)) {
-      throw new Error(getApatchBootSourceValidationMessage(form.bootPath) || 'APatch Boot 镜像校验失败');
+      throw new Error(getApatchBootSourceValidationMessage(form.autoFetchBootSource ? '' : form.bootPath) || 'APatch Boot 镜像校验失败');
     }
 
     latestPatchResult.value = null;
@@ -808,6 +959,7 @@ export function useBootPatchWorkflow({
   function resetForm() {
     form.patchMode = getInitialPatchMode();
     form.bootPath = '';
+    form.autoFetchBootSource = true;
     form.magiskApkPath = getDefaultMagiskToolPath(form.patchMode);
     form.apatchApkPath = getDefaultApatchToolPath();
     form.apatchSuperKey = '';
@@ -899,6 +1051,7 @@ export function useBootPatchWorkflow({
     selectedKernelSuApkPath,
     canPatch,
     canRoot,
+    canUninstallRoot,
     rootTargetPartition,
     rootPatchToolLabel,
     activePatchMode,
@@ -915,6 +1068,7 @@ export function useBootPatchWorkflow({
     getKernelSuKmiValidationMessage,
     ensureKernelSuKmiSelection,
     getOnlineRomSourceValidationMessage,
+    getLocalBootImageValidationMessage,
     getApatchBootSourceValidationMessage,
     getApatchSuperKeyValidationMessage,
     ensureApatchSuperKeySelection,
@@ -928,6 +1082,7 @@ export function useBootPatchWorkflow({
     ensureRootBootSourceReady,
     startPatch,
     startOneKeyRoot,
+    startUninstallRoot,
     showRootAppInstallFallbackDialog,
     buildPatchRequest,
     syncPatchResult,

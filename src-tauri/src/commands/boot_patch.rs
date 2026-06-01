@@ -46,6 +46,7 @@ pub use types::{
     BootPatchAutoSourceResponse, BootPatchLog, BootPatchRequest, BootPatchResponse,
     BootPatchToolOption, BootPatchToolOptionsResponse, KernelSuRuntimeRequest,
     KernelSuRuntimeResponse, KernelSuVersionItem, OneKeyRootRequest, OneKeyRootResponse,
+    UninstallRootRequest, UninstallRootResponse,
 };
 
 use apatch_key::*;
@@ -115,4 +116,14 @@ pub async fn boot_patch_one_key_root(
     request: OneKeyRootRequest,
 ) -> Result<OneKeyRootResponse, String> {
     workflow::boot_patch_one_key_root_impl(window, paths, serial, request).await
+}
+
+#[tauri::command]
+pub async fn boot_patch_uninstall_root(
+    window: Window,
+    paths: State<'_, AppPaths>,
+    serial: Option<String>,
+    request: UninstallRootRequest,
+) -> Result<UninstallRootResponse, String> {
+    workflow::boot_patch_uninstall_root_impl(window, paths, serial, request).await
 }

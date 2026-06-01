@@ -2,23 +2,14 @@
   <section class="boot-hero-panel">
     <div class="hero-subbar page-subtoolbar surface-card">
       <div class="page-filter-left">
-        <div class="page-chip-group">
-          <div
-            v-for="item in readinessChips"
-            :key="item.key"
-            class="page-chip hero-chip"
-            :class="{ 'is-active': item.ready }"
-          >
-            <SmartIcon
-              :name="item.icon"
-              :size="12"
-              :color="item.ready ? 'var(--color-primary)' : 'var(--color-text-muted)'"
-              :show-background="false"
-              :show-decoration="false"
-            />
-            <span>{{ item.label }}</span>
-          </div>
-        </div>
+        <label class="auto-source-switch hero-tip-chip hero-tip-chip--action">
+          <span>在线获取</span>
+          <el-switch
+            :model-value="autoFetchBootSource"
+            :disabled="patching || rooting || unrooting"
+            @update:model-value="$emit('update:auto-fetch-boot-source', $event)"
+          />
+        </label>
       </div>
 
       <div class="page-filter-right hero-subbar__tips">
@@ -78,6 +69,7 @@
               @select-output="$emit('select-output')"
               @start="$emit('start')"
               @one-key-root="$emit('one-key-root')"
+              @uninstall-root="$emit('uninstall-root')"
               @reset="$emit('reset')"
             />
           </div>
@@ -102,7 +94,7 @@
                 v-for="item in patchOptionChecklist"
                 :key="item.key"
                 class="check-card"
-                :class="{ 'is-checked': item.checked, 'is-disabled': patching || rooting }"
+                :class="{ 'is-checked': item.checked, 'is-disabled': patching || rooting || unrooting }"
                 role="button"
                 tabindex="0"
                 @click="toggleOption(item)"
@@ -258,6 +250,7 @@ const canRoot = computed(() => executionState.value.canRoot === true);
 const kernelSuRuntimeLoading = computed(() => executionState.value.kernelSuRuntimeLoading === true);
 const patching = computed(() => executionState.value.patching === true);
 const rooting = computed(() => executionState.value.rooting === true);
+const unrooting = computed(() => executionState.value.unrooting === true);
 const isConnected = computed(() => executionState.value.isConnected === true);
 const keepVerity = computed(() => patchFlags.value.keepVerity === true);
 const keepForceEncrypt = computed(() => patchFlags.value.keepForceEncrypt === true);
@@ -267,6 +260,7 @@ const kernelSuAllowShell = computed(() => patchFlags.value.kernelSuAllowShell ==
 const kernelSuEnableAdbd = computed(() => patchFlags.value.kernelSuEnableAdbd === true);
 const bootPath = computed(() => sourceState.value.bootPath || '');
 const outputDir = computed(() => sourceState.value.outputDir || '');
+const autoFetchBootSource = computed(() => sourceState.value.autoFetchBootSource !== false);
 const magiskApkPath = computed(() => toolState.value.magiskApkPath || '');
 const magiskApkOptions = computed(() => toolState.value.magiskApkOptions || []);
 const magiskApkDir = computed(() => toolState.value.magiskApkDir || '');
@@ -289,6 +283,7 @@ const emit = defineEmits([
   'update:patch-vbmeta-flag',
   'update:recovery-mode',
   'update:patch-mode',
+  'update:auto-fetch-boot-source',
   'update:kernel-su-allow-shell',
   'update:kernel-su-enable-adbd',
   'select-boot',
@@ -301,6 +296,7 @@ const emit = defineEmits([
   'update:kernel-su-kmi',
   'start',
   'one-key-root',
+  'uninstall-root',
   'reset',
 ]);
 
@@ -311,22 +307,6 @@ const currentPatchModeLabel = computed(() => (
   patchModeOptions.value.find((item) => item.value === patchMode.value)?.label
   || (isKernelSuMode.value ? 'KernelSU' : (isApatchMode.value ? 'APatch' : 'Magisk'))
 ));
-const readinessChips = computed(() => ([
-  { key: 'device', label: 'ADB 设备', icon: 'device', ready: isConnected.value },
-  { key: 'boot', label: 'Boot 来源', icon: 'target', ready: Boolean(bootPath.value) },
-  {
-    key: 'tool',
-    label: currentPatchModeLabel.value,
-    icon: 'package',
-    ready: Boolean(
-      isKernelSuMode.value
-        ? kernelSuPath.value
-        : (isApatchMode.value ? apatchApkPath.value : magiskApkPath.value)
-    ),
-  },
-  { key: 'output', label: '输出目录', icon: 'folder', ready: Boolean(outputDir.value) },
-]));
-
 const riskNotice = computed(() => {
   if (patching.value) {
     if (isKernelSuMode.value) return 'KernelSU 修补期间请勿断开 USB、重启手机或切换设备模式。APK 资源、镜像推送与手机端 ksud 执行任一步骤被中断，都可能导致产物不完整。';
@@ -336,6 +316,10 @@ const riskNotice = computed(() => {
 
   if (rooting.value) {
     return '一键 Root 期间请保持 USB 连接稳定，不要手动切换 ADB / Fastboot / FastbootD 模式。若设备已自动进入刷入流程，请等待程序完成后再操作。';
+  }
+
+  if (unrooting.value) {
+    return '卸载 Root 会直接刷回官方 boot / init_boot 镜像，不执行修补也不安装 APK。刷入期间请保持 USB 连接稳定，不要手动切换设备模式。';
   }
 
   if (isKernelSuMode.value) {
@@ -418,7 +402,7 @@ function handlePatchModeCommand(value) {
 }
 
 function toggleOption(item) {
-  if (patching.value || rooting.value) return;
+  if (patching.value || rooting.value || unrooting.value) return;
   emit(item.emitName, !item.checked);
 }
 </script>
@@ -454,10 +438,8 @@ function toggleOption(item) {
   --page-enter-delay: 0ms;
 }
 
-.hero-chip {
-  gap: 8px;
-  padding-inline: 12px;
-  min-height: 32px;
+.auto-source-switch {
+  user-select: none;
 }
 
 .hero-tip-chip {
