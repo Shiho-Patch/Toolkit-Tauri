@@ -188,13 +188,13 @@ pub async fn manage_package(
     };
 
     match action.as_str() {
+        "uninstall" => try_uninstall(&paths.adb, sr, &package_name).await,
         "freeze" => try_freeze(&paths.adb, sr, &package_name).await,
         "unfreeze" => try_unfreeze(&paths.adb, sr, &package_name).await,
         "block_network" => try_block_network(&paths.adb, sr, &package_name).await,
         "unblock_network" => try_unblock_network(&paths.adb, sr, &package_name).await,
         _ => {
             let args = match action.as_str() {
-                "uninstall" => vec!["uninstall".to_string(), package_name],
                 "uninstall_keep" => vec![
                     "shell".to_string(),
                     "pm".to_string(),
@@ -227,6 +227,37 @@ pub async fn manage_package(
 // ==============================
 // 判断 pm 命令输出是否代表操作失败
 // ==============================
+async fn try_uninstall(
+    adb: &std::path::PathBuf,
+    serial: Option<&str>,
+    package_name: &str,
+) -> Result<String, String> {
+    let strategies: &[(&[&str], &str)] = &[
+        (&["uninstall"], "adb uninstall"),
+        (&["uninstall", "--user", "0"], "adb uninstall --user 0"),
+    ];
+
+    let mut last_err = String::new();
+
+    for (cmd_base, label) in strategies {
+        let mut args: Vec<&str> = cmd_base.to_vec();
+        args.push(package_name);
+        match adb_run_async_with_serial(adb, serial, &args).await {
+            Ok(output) if !is_pm_output_failed(&output) => {
+                return Ok(format!("卸载成功（方案: {}）：{}", label, output));
+            }
+            Ok(output) => {
+                last_err = format!("[{}] 输出异常: {}", label, output);
+            }
+            Err(e) => {
+                last_err = format!("[{}] 执行失败: {}", label, e);
+            }
+        }
+    }
+
+    Err(format!("所有卸载方案均失败，最后错误: {}", last_err))
+}
+
 fn is_pm_output_failed(output: &str) -> bool {
     let lower = output.to_lowercase();
     lower.contains("exception")

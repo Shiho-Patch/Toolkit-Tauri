@@ -21,7 +21,10 @@
               </template>
 
               <template v-else-if="column.key === 'package'">
-                <span class="app-meta-text truncate-text">{{ row }}</span>
+                <div class="meta-copy-cell truncate-text">
+                  <span class="app-meta-text truncate-text">{{ row }}</span>
+                  <span class="copy-icon" title="复制包名" @click.stop="$emit('copy-package', row)">⧉</span>
+                </div>
               </template>
 
               <template v-else-if="column.key === 'version'">
@@ -100,7 +103,7 @@ defineProps({
   rowEventHandlers: { type: Object, default: () => ({}) },
 });
 
-defineEmits(['copy-path', 'toggle-freeze', 'row-action']);
+defineEmits(['copy-package', 'copy-path', 'toggle-freeze', 'row-action']);
 </script>
 
 <style lang="scss" scoped>
@@ -166,6 +169,14 @@ defineEmits(['copy-path', 'toggle-freeze', 'row-action']);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
+.meta-copy-cell,
+.path-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+}
+
 .uid-badge {
   display: inline-flex;
   align-items: center;
@@ -190,11 +201,6 @@ defineEmits(['copy-path', 'toggle-freeze', 'row-action']);
 }
 
 .path-cell {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow: hidden;
-
   .path-text {
     flex: 1;
     font-size: 11px;
@@ -206,15 +212,19 @@ defineEmits(['copy-path', 'toggle-freeze', 'row-action']);
     max-width: 180px;
   }
 
-  .copy-icon {
-    flex-shrink: 0;
-    font-size: 14px;
-    color: var(--color-text-muted);
-    cursor: pointer;
-    line-height: 1;
-    transition: color 0.2s;
-    user-select: none;
-    &:hover { color: var(--color-primary); }
+}
+
+.copy-icon {
+  flex-shrink: 0;
+  font-size: 14px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  line-height: 1;
+  transition: color 0.2s;
+  user-select: none;
+
+  &:hover {
+    color: var(--color-primary);
   }
 }
 

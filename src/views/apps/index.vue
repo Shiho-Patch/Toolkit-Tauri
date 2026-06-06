@@ -34,6 +34,7 @@
         :app-labels="appLabels"
         :pkg-details="pkgDetails"
         :row-event-handlers="rowEventHandlers"
+        @copy-package="copyText($event, '包名已复制')"
         @copy-path="copyPath"
         @toggle-freeze="handleToggleFreeze"
         @row-action="handleRowAction"
@@ -461,13 +462,17 @@ async function handleInstallApk() {
   }
 }
 
-async function copyPath(path) {
+async function copyText(text, successMessage = '复制成功') {
   try {
-    await navigator.clipboard.writeText(path);
-    ElMessage({ message: '路径已复制', type: 'success', duration: 1500 });
+    await navigator.clipboard.writeText(text);
+    ElMessage({ message: successMessage, type: 'success', duration: 1500 });
   } catch {
     ElMessage({ message: '复制失败', type: 'error', duration: 1500 });
   }
+}
+
+async function copyPath(path) {
+  await copyText(path, '路径已复制');
 }
 
 function handleChangeAppType(value) {
