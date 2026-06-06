@@ -787,7 +787,7 @@ export function useBootPatchWorkflow({
       setStatus('prepare');
 
       const result = await bootPatchUninstallRoot({
-        bootPath: form.autoFetchBootSource ? '' : form.bootPath,
+        bootPath: form.bootPath,
       });
 
       setStatus('done');
@@ -846,7 +846,7 @@ export function useBootPatchWorkflow({
     const effectivePatchMode = normalizePatchMode(form.patchMode);
     return {
       patchMode: effectivePatchMode,
-      bootPath: form.autoFetchBootSource ? '' : form.bootPath,
+      bootPath: form.bootPath,
       magiskApkPath: !isKernelSuMode(effectivePatchMode) && !isApatchMode(effectivePatchMode)
         ? getEffectivePatchToolPath(effectivePatchMode)
         : form.magiskApkPath,

@@ -1115,7 +1115,7 @@ async fn flash_boot_images_with_fastboot_fallback(
         ));
     }
 
-    emit_log(window, "准备重启到 Fastboot", "info", "ROOT");
+    emit_log(window, "准备重启到 Fastboot,如长时间未响应请检测电脑驱动！", "info", "ROOT");
     run_checked_adb(
         window,
         adb_path,
@@ -1152,7 +1152,7 @@ async fn flash_boot_images_with_fastboot_fallback(
                 emit_log(
                     window,
                     format!(
-                        "Fastboot 模式刷入 {} 失败，准备切换到 FastbootD 重试剩余分区",
+                        "Fastboot 模式刷入 {} 失败，准备切换到 FastbootD 重试剩余分区,如长时间未响应请检测电脑驱动！",
                         target_partition
                     ),
                     "warning",
@@ -1464,7 +1464,7 @@ pub(super) async fn boot_patch_one_key_root_impl(
             patch_label,
         )
         .await;
-        emit_log(&window, "准备重启到 Fastboot", "info", "ROOT");
+        emit_log(&window, "准备重启到 Fastboot,如长时间未响应请检测电脑驱动！", "info", "ROOT");
 
         run_checked_adb(
             &window,
@@ -1502,7 +1502,7 @@ pub(super) async fn boot_patch_one_key_root_impl(
                 emit_log(
                     &window,
                     format!(
-                        "Fastboot 模式刷入 {} 失败，准备切换到 FastbootD 重试",
+                        "Fastboot 模式刷入 {} 失败，准备切换到 FastbootD 重试,如长时间未响应请检测电脑驱动！",
                         target_partition
                     ),
                     "warning",
@@ -1711,7 +1711,7 @@ pub(super) async fn boot_patch_one_key_root_impl(
             install_root_manager_apk(&window, adb_path, adb_serial, &apatch_apk_path, patch_label)
                 .await;
 
-        emit_log(&window, "准备重启到 Fastboot", "info", "ROOT");
+        emit_log(&window, "准备重启到 Fastboot,如长时间未响应请检测电脑驱动！", "info", "ROOT");
         run_checked_adb(
             &window,
             adb_path,
@@ -1748,7 +1748,7 @@ pub(super) async fn boot_patch_one_key_root_impl(
                 emit_log(
                     &window,
                     format!(
-                        "Fastboot 模式刷入 {} 失败，准备切换到 FastbootD 重试",
+                        "Fastboot 模式刷入 {} 失败，准备切换到 FastbootD 重试,如长时间未响应请检测电脑驱动！",
                         target_partition
                     ),
                     "warning",
@@ -1955,7 +1955,7 @@ pub(super) async fn boot_patch_one_key_root_impl(
         install_root_manager_apk(&window, adb_path, adb_serial, &magisk_apk_path, patch_label)
             .await;
 
-    emit_log(&window, "准备重启到 Fastboot", "info", "ROOT");
+    emit_log(&window, "准备重启到 Fastboot,如长时间未响应请检测电脑驱动！", "info", "ROOT");
     run_checked_adb(
         &window,
         adb_path,
@@ -1992,7 +1992,7 @@ pub(super) async fn boot_patch_one_key_root_impl(
             emit_log(
                 &window,
                 format!(
-                    "Fastboot 模式刷入 {} 失败，准备切换到 FastbootD 重试",
+                    "Fastboot 模式刷入 {} 失败，准备切换到 FastbootD 重试,如长时间未响应请检测电脑驱动！",
                     target_partition
                 ),
                 "warning",

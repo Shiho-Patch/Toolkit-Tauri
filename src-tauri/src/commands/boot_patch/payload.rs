@@ -22,6 +22,7 @@ pub(super) async fn inspect_payload_partitions(
     let mut info_command = create_hidden_async_command(&dumper_path);
     let output = output_tracked_async_command(
         info_command
+            .arg("--no-progress")
             .arg("--info")
             .arg("--out")
             .arg(info_dir)
@@ -107,6 +108,7 @@ pub(super) async fn extract_payload_partition_for_patch(
     let mut command = create_hidden_async_command(&dumper_path);
     let mut child = spawn_tracked_async_command(
         command
+            .arg("--no-progress")
             .arg("--partitions")
             .arg(partition_name)
             .arg("--out")
