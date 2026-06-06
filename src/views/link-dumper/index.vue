@@ -1,11 +1,5 @@
 <template>
-  <div
-    class="link-dumper"
-    v-loading="extracting"
-    element-loading-text="正在提取分区，请耐心等待..."
-    element-loading-background="var(--surface-overlay)"
-    element-loading-svg-view-box="-10, -10, 50, 50"
-  >
+  <div class="link-dumper">
     <LinkDumperToolbar
       v-model:payload-path="payloadPath"
       :extracting="extracting"
@@ -231,12 +225,6 @@ onUnmounted(() => {
   gap: 16px;
   background-color: transparent;
   position: relative;
-
-  :deep(.el-loading-mask) {
-    border-radius: var(--radius-md);
-    backdrop-filter: blur(4px);
-    z-index: 100;
-  }
 }
 
 .main-split-container {

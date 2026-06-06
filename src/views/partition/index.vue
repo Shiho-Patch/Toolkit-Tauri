@@ -177,7 +177,7 @@ async function handleBatchExtract() {
     return;
   }
   try {
-    await ElMessageBox.confirm(`即将批量提取 ${selectedRows.value.length} 个分区，请选择保存目录。`, '批量提取确认', {
+    await ElMessageBox.confirm(`即将批量提取 ${selectedRows.value.length} 个分区，该操作需要root权限。请先选择保存目录。`, '批量提取确认', {
       confirmButtonText: '选择目录',
       cancelButtonText: '取消',
       type: 'info',
